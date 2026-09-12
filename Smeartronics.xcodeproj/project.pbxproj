@@ -1,0 +1,810 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 110;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		7F1E47623054F7B6006FDB7D /* SmeartronicsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7F1E47613054F7B6006FDB7D /* SmeartronicsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7F1E474E3054F7B6006FDB7D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7F1E471F3054F7B5006FDB7D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7F1E47263054F7B5006FDB7D;
+			remoteInfo = Smeartronics;
+		};
+		7F1E47583054F7B6006FDB7D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7F1E471F3054F7B5006FDB7D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7F1E47263054F7B5006FDB7D;
+			remoteInfo = Smeartronics;
+		};
+		7F1E47633054F7B6006FDB7D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7F1E471F3054F7B5006FDB7D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7F1E47603054F7B6006FDB7D;
+			remoteInfo = SmeartronicsExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7F1E47933054F7B6006FDB7D /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				7F1E47623054F7B6006FDB7D /* SmeartronicsExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		7F1E47273054F7B5006FDB7D /* Smeartronics.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Smeartronics.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7F1E474D3054F7B6006FDB7D /* SmeartronicsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SmeartronicsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7F1E47573054F7B6006FDB7D /* SmeartronicsUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SmeartronicsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7F1E47613054F7B6006FDB7D /* SmeartronicsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SmeartronicsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		7F1E478C3054F7B6006FDB7D /* Exceptions for "SmeartronicsExtension" folder in "SmeartronicsExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 7F1E47603054F7B6006FDB7D /* SmeartronicsExtension */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		7F1E47903054F7B6006FDB7D /* Exceptions for "SmeartronicsExtension" folder in "Copy Bundle Resources" phase from "SmeartronicsExtension" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 7F1E475F3054F7B6006FDB7D /* Resources */;
+			membershipExceptions = (
+				Common/DSP/SmeartronicsExtensionAUProcessHelper.hpp,
+				Common/DSP/SmeartronicsExtensionBufferedAudioBus.hpp,
+				DSP/SmeartronicsExtensionDSPKernel.hpp,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		7F1E47293054F7B5006FDB7D /* Smeartronics */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Smeartronics;
+			sourceTree = "<group>";
+		};
+		7F1E47503054F7B6006FDB7D /* SmeartronicsTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SmeartronicsTests;
+			sourceTree = "<group>";
+		};
+		7F1E475A3054F7B6006FDB7D /* SmeartronicsUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SmeartronicsUITests;
+			sourceTree = "<group>";
+		};
+		7F1E47653054F7B6006FDB7D /* SmeartronicsExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7F1E478C3054F7B6006FDB7D /* Exceptions for "SmeartronicsExtension" folder in "SmeartronicsExtension" target */,
+				7F1E47903054F7B6006FDB7D /* Exceptions for "SmeartronicsExtension" folder in "Copy Bundle Resources" phase from "SmeartronicsExtension" target */,
+			);
+			path = SmeartronicsExtension;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7F1E47243054F7B5006FDB7D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		7F1E474A3054F7B6006FDB7D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		7F1E47543054F7B6006FDB7D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		7F1E475E3054F7B6006FDB7D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		7F1E471E3054F7B5006FDB7D = {
+			isa = PBXGroup;
+			children = (
+				7F1E47293054F7B5006FDB7D /* Smeartronics */,
+				7F1E47503054F7B6006FDB7D /* SmeartronicsTests */,
+				7F1E475A3054F7B6006FDB7D /* SmeartronicsUITests */,
+				7F1E47653054F7B6006FDB7D /* SmeartronicsExtension */,
+				7F1E47283054F7B5006FDB7D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7F1E47283054F7B5006FDB7D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7F1E47273054F7B5006FDB7D /* Smeartronics.app */,
+				7F1E474D3054F7B6006FDB7D /* SmeartronicsTests.xctest */,
+				7F1E47573054F7B6006FDB7D /* SmeartronicsUITests.xctest */,
+				7F1E47613054F7B6006FDB7D /* SmeartronicsExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7F1E47263054F7B5006FDB7D /* Smeartronics */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7F1E47943054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "Smeartronics" */;
+			buildPhases = (
+				7F1E47233054F7B5006FDB7D /* Sources */,
+				7F1E47243054F7B5006FDB7D /* Frameworks */,
+				7F1E47253054F7B5006FDB7D /* Resources */,
+				7F1E47933054F7B6006FDB7D /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7F1E47643054F7B6006FDB7D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7F1E47293054F7B5006FDB7D /* Smeartronics */,
+			);
+			name = Smeartronics;
+			productName = Smeartronics;
+			productReference = 7F1E47273054F7B5006FDB7D /* Smeartronics.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7F1E474C3054F7B6006FDB7D /* SmeartronicsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7F1E47973054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "SmeartronicsTests" */;
+			buildPhases = (
+				7F1E47493054F7B6006FDB7D /* Sources */,
+				7F1E474A3054F7B6006FDB7D /* Frameworks */,
+				7F1E474B3054F7B6006FDB7D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7F1E474F3054F7B6006FDB7D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7F1E47503054F7B6006FDB7D /* SmeartronicsTests */,
+			);
+			name = SmeartronicsTests;
+			productName = SmeartronicsTests;
+			productReference = 7F1E474D3054F7B6006FDB7D /* SmeartronicsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		7F1E47563054F7B6006FDB7D /* SmeartronicsUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7F1E479A3054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "SmeartronicsUITests" */;
+			buildPhases = (
+				7F1E47533054F7B6006FDB7D /* Sources */,
+				7F1E47543054F7B6006FDB7D /* Frameworks */,
+				7F1E47553054F7B6006FDB7D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7F1E47593054F7B6006FDB7D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7F1E475A3054F7B6006FDB7D /* SmeartronicsUITests */,
+			);
+			name = SmeartronicsUITests;
+			productName = SmeartronicsUITests;
+			productReference = 7F1E47573054F7B6006FDB7D /* SmeartronicsUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		7F1E47603054F7B6006FDB7D /* SmeartronicsExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7F1E478D3054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "SmeartronicsExtension" */;
+			buildPhases = (
+				7F1E475D3054F7B6006FDB7D /* Sources */,
+				7F1E475E3054F7B6006FDB7D /* Frameworks */,
+				7F1E475F3054F7B6006FDB7D /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				7F1E47653054F7B6006FDB7D /* SmeartronicsExtension */,
+			);
+			name = SmeartronicsExtension;
+			productName = SmeartronicsExtension;
+			productReference = 7F1E47613054F7B6006FDB7D /* SmeartronicsExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7F1E471F3054F7B5006FDB7D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					7F1E47263054F7B5006FDB7D = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					7F1E474C3054F7B6006FDB7D = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 7F1E47263054F7B5006FDB7D;
+					};
+					7F1E47563054F7B6006FDB7D = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 7F1E47263054F7B5006FDB7D;
+					};
+					7F1E47603054F7B6006FDB7D = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = 7F1E47223054F7B5006FDB7D /* Build configuration list for PBXProject "Smeartronics" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7F1E471E3054F7B5006FDB7D;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7F1E47283054F7B5006FDB7D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7F1E47263054F7B5006FDB7D /* Smeartronics */,
+				7F1E474C3054F7B6006FDB7D /* SmeartronicsTests */,
+				7F1E47563054F7B6006FDB7D /* SmeartronicsUITests */,
+				7F1E47603054F7B6006FDB7D /* SmeartronicsExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7F1E47253054F7B5006FDB7D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		7F1E474B3054F7B6006FDB7D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		7F1E47553054F7B6006FDB7D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		7F1E475F3054F7B6006FDB7D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7F1E47233054F7B5006FDB7D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		7F1E47493054F7B6006FDB7D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		7F1E47533054F7B6006FDB7D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		7F1E475D3054F7B6006FDB7D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7F1E474F3054F7B6006FDB7D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7F1E47263054F7B5006FDB7D /* Smeartronics */;
+			targetProxy = 7F1E474E3054F7B6006FDB7D /* PBXContainerItemProxy */;
+		};
+		7F1E47593054F7B6006FDB7D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7F1E47263054F7B5006FDB7D /* Smeartronics */;
+			targetProxy = 7F1E47583054F7B6006FDB7D /* PBXContainerItemProxy */;
+		};
+		7F1E47643054F7B6006FDB7D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7F1E47603054F7B6006FDB7D /* SmeartronicsExtension */;
+			targetProxy = 7F1E47633054F7B6006FDB7D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		7F1E478E3054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "SmeartronicsExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SmeartronicsExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SmeartronicsExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.Smeartronics.SmeartronicsExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "SmeartronicsExtension/Common/SmeartronicsExtension-Bridging-Header.h";
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		7F1E478F3054F7B6006FDB7D /* Release configuration for PBXNativeTarget "SmeartronicsExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_CXX_LIBRARY = "libc++";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SmeartronicsExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SmeartronicsExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.Smeartronics.SmeartronicsExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "SmeartronicsExtension/Common/SmeartronicsExtension-Bridging-Header.h";
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+		7F1E47913054F7B6006FDB7D /* Debug configuration for PBXProject "Smeartronics" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		7F1E47923054F7B6006FDB7D /* Release configuration for PBXProject "Smeartronics" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		7F1E47953054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "Smeartronics" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Smeartronics/Smeartronics.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Smeartronics;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					AudioToolbox,
+					"-framework",
+					AVFoundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.Smeartronics;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		7F1E47963054F7B6006FDB7D /* Release configuration for PBXNativeTarget "Smeartronics" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Smeartronics/Smeartronics.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Smeartronics;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					AudioToolbox,
+					"-framework",
+					AVFoundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.Smeartronics;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+		7F1E47983054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "SmeartronicsTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.SmeartronicsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Smeartronics.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Smeartronics";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		7F1E47993054F7B6006FDB7D /* Release configuration for PBXNativeTarget "SmeartronicsTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.SmeartronicsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Smeartronics.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Smeartronics";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+		7F1E479B3054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "SmeartronicsUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.SmeartronicsUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_TARGET_NAME = Smeartronics;
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		7F1E479C3054F7B6006FDB7D /* Release configuration for PBXNativeTarget "SmeartronicsUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 68TCQS7B4D;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.washere.SmeartronicsUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_TARGET_NAME = Smeartronics;
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7F1E47223054F7B5006FDB7D /* Build configuration list for PBXProject "Smeartronics" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7F1E47913054F7B6006FDB7D /* Debug configuration for PBXProject "Smeartronics" */,
+				7F1E47923054F7B6006FDB7D /* Release configuration for PBXProject "Smeartronics" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		7F1E478D3054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "SmeartronicsExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7F1E478E3054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "SmeartronicsExtension" */,
+				7F1E478F3054F7B6006FDB7D /* Release configuration for PBXNativeTarget "SmeartronicsExtension" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		7F1E47943054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "Smeartronics" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7F1E47953054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "Smeartronics" */,
+				7F1E47963054F7B6006FDB7D /* Release configuration for PBXNativeTarget "Smeartronics" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		7F1E47973054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "SmeartronicsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7F1E47983054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "SmeartronicsTests" */,
+				7F1E47993054F7B6006FDB7D /* Release configuration for PBXNativeTarget "SmeartronicsTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		7F1E479A3054F7B6006FDB7D /* Build configuration list for PBXNativeTarget "SmeartronicsUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7F1E479B3054F7B6006FDB7D /* Debug configuration for PBXNativeTarget "SmeartronicsUITests" */,
+				7F1E479C3054F7B6006FDB7D /* Release configuration for PBXNativeTarget "SmeartronicsUITests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 7F1E471F3054F7B5006FDB7D /* Project object */;
+	validationLevel = 1;
+}
