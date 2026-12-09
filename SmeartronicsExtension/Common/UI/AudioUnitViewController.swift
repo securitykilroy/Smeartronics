@@ -106,13 +106,22 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
         guard let observableParameterTree = audioUnit.observableParameterTree else {
             return
         }
-        let content = SmeartronicsExtensionMainView(parameterTree: observableParameterTree)
+        let content = SmeartronicsExtensionMainView(
+            parameterTree: observableParameterTree,
+            audioUnit: audioUnit as? SmeartronicsExtensionAudioUnit
+        )
         let host = HostingController(rootView: content)
         self.addChild(host)
         host.view.frame = self.view.bounds
         self.view.addSubview(host.view)
         hostingController = host
         
+        // Ask the host to open the window at the size the wide layout wants. Without
+        // this the host picks its own default, which was squarer than the panel and
+        // cut the right-hand controls off. Anything narrower is still handled by the
+        // panel's own arrangements, so this is a preference, not a requirement.
+        preferredContentSize = SmeartronicsExtensionMainView.preferredSize
+
         // Make sure the SwiftUI view fills the full area provided by the view controller
         host.view.translatesAutoresizingMaskIntoConstraints = false
         host.view.topAnchor.constraint(equalTo: self.view.topAnchor).isActive = true

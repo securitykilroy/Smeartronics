@@ -1,0 +1,6 @@
+# Xcode
+DerivedData/
+*.xcuserstate
+
+# Output of Tools/render-ui.sh
+build/
