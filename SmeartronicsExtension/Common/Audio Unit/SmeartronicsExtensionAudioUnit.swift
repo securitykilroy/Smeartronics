@@ -46,14 +46,22 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
         return _outputBusses
     }
     
-    /// Matching in/out pairs from mono up to 7.1. Every channel runs its own loop,
-    /// so any count works the same way; 8 is where the kernel's fixed-size
-    /// per-sample scratch stops.
+    /// Matching in/out pairs from mono up to 7.1, plus mono and stereo upmixed to
+    /// every larger count, so the effect can sit on a mono or stereo source
+    /// (an instrument, say) in a surround channel strip. Every output channel runs
+    /// its own loop; 8 is where the kernel's fixed-size per-sample scratch stops.
     public override var channelCapabilities: [NSNumber] {
         get {
-            return (1...Int(kernel.maxChannels())).flatMap {
-                [NSNumber(value: $0), NSNumber(value: $0)]
+            return Self.channelPairs(max: Int(kernel.maxChannels())).flatMap {
+                [NSNumber(value: $0.inputs), NSNumber(value: $0.outputs)]
             }
+        }
+    }
+
+    static func channelPairs(max: Int) -> [(inputs: Int, outputs: Int)] {
+        (1...max).flatMap { outputs in
+            (1...min(outputs, 2)).map { (inputs: $0, outputs: outputs) }
+                + (outputs > 2 ? [(inputs: outputs, outputs: outputs)] : [])
         }
     }
 
@@ -114,7 +122,7 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
         let inputChannelCount = self.inputBusses[0].format.channelCount
         let outputChannelCount = self.outputBusses[0].format.channelCount
 		
-        if outputChannelCount != inputChannelCount {
+        if !SmeartronicsExtensionDSPKernel.supportsChannels(Int32(inputChannelCount), Int32(outputChannelCount)) {
             setRenderResourcesAllocated(false)
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_FailedInitialization), userInfo: nil)
         }
@@ -122,6 +130,9 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
         inputBus.allocateRenderResources(self.maximumFramesToRender);
 
 		kernel.setMusicalContextBlock(self.musicalContextBlock)
+        for (channel, role) in Self.speakerRoles(of: outputBus!.format).enumerated() {
+            kernel.setOutputRole(Int32(channel), role)
+        }
         kernel.initialize(Int32(inputChannelCount), Int32(outputChannelCount), outputBus!.format.sampleRate,
                           Self.lfeChannelIndex(of: outputBus!.format))
 
@@ -256,25 +267,60 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
     /// position differs between layouts (5.1 puts it fourth in some orderings and
     /// sixth in others).
     static func lfeChannelIndex(of format: AVAudioFormat) -> Int32 {
-        guard let layout = format.channelLayout else { return -1 }
-        let tag = layout.layoutTag
-
-        if tag == kAudioChannelLayoutTag_UseChannelBitmap {
-            let bitmap = layout.layout.pointee.mChannelBitmap.rawValue
-            let lfe = AudioChannelBitmap.bit_LFEScreen.rawValue
-            guard bitmap & lfe != 0 else { return -1 }
-            // Bitmap layouts are ordered by bit, so the LFE's index is the number
-            // of channels whose bits come before it.
-            return Int32((bitmap & (lfe - 1)).nonzeroBitCount)
-        }
-
-        let labels = tag == kAudioChannelLayoutTag_UseChannelDescriptions
-            ? channelLabels(in: layout.layout)
-            : channelLabels(forTag: tag)
-        guard let index = labels.firstIndex(where: {
+        guard let index = channelLabels(of: format).firstIndex(where: {
             $0 == kAudioChannelLabel_LFEScreen || $0 == kAudioChannelLabel_LFE2
         }) else { return -1 }
         return Int32(index)
+    }
+
+    /// The kernel's SpeakerRole for each channel of `format`, used to spread a
+    /// mono or stereo input over a surround layout. Empty when the host gives no
+    /// layout, in which case the kernel assumes the usual order for the count.
+    static func speakerRoles(of format: AVAudioFormat) -> [Int32] {
+        let labels = channelLabels(of: format)
+        guard labels.count == Int(format.channelCount) else { return [] }
+        return labels.map { label -> Int32 in
+            switch label {
+            case kAudioChannelLabel_Left: return 0
+            case kAudioChannelLabel_Right: return 1
+            case kAudioChannelLabel_Center, kAudioChannelLabel_Mono: return 2
+            case kAudioChannelLabel_LFEScreen, kAudioChannelLabel_LFE2: return 3
+            case kAudioChannelLabel_LeftSurround, kAudioChannelLabel_LeftCenter,
+                 kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_LeftWide,
+                 kAudioChannelLabel_LeftSurroundDirect, kAudioChannelLabel_VerticalHeightLeft,
+                 kAudioChannelLabel_TopBackLeft,
+                 kAudioChannelLabel_LeftTopMiddle, kAudioChannelLabel_LeftTopRear:
+                return 4
+            case kAudioChannelLabel_RightSurround, kAudioChannelLabel_RightCenter,
+                 kAudioChannelLabel_RearSurroundRight, kAudioChannelLabel_RightWide,
+                 kAudioChannelLabel_RightSurroundDirect, kAudioChannelLabel_VerticalHeightRight,
+                 kAudioChannelLabel_TopBackRight,
+                 kAudioChannelLabel_RightTopMiddle, kAudioChannelLabel_RightTopRear:
+                return 5
+            default: return 6
+            }
+        }
+    }
+
+    /// The label of each channel in `format`'s layout, in channel order, or
+    /// empty if it has none.
+    static func channelLabels(of format: AVAudioFormat) -> [AudioChannelLabel] {
+        guard let layout = format.channelLayout else { return [] }
+        let tag = layout.layoutTag
+        switch tag {
+        case kAudioChannelLayoutTag_UseChannelBitmap:
+            // Bitmap layouts are ordered by bit, and the first 18 bits match the
+            // labels one above them (bit 0 is Left, label 1).
+            let bitmap = layout.layout.pointee.mChannelBitmap.rawValue
+            return (0..<32).compactMap { bit in
+                guard bitmap & (1 << bit) != 0 else { return nil }
+                return bit < 18 ? AudioChannelLabel(bit + 1) : kAudioChannelLabel_Unknown
+            }
+        case kAudioChannelLayoutTag_UseChannelDescriptions:
+            return channelLabels(in: layout.layout)
+        default:
+            return channelLabels(forTag: tag)
+        }
     }
 
     /// Expands a standard layout tag into the label of each of its channels.

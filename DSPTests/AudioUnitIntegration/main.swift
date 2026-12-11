@@ -61,3 +61,26 @@ while !completion.isFinished && Date() < deadline {
 }
 precondition(completion.isFinished, "Background factory must complete without deadlock")
 print("PASS: Audio Unit creation from a background thread")
+
+// Stereo into a 5.1 bus: the upmix Logic offers as "Stereo->5.1".
+let caps = mainUnit.channelCapabilities!.map(\.intValue)
+precondition(stride(from: 0, to: caps.count, by: 2).contains { caps[$0] == 2 && caps[$0 + 1] == 6 },
+             "Must offer stereo to 5.1")
+// C L R Ls Rs LFE, so roles have to come from the labels rather than position.
+let surround = AVAudioFormat(standardFormatWithSampleRate: 48_000,
+                             channelLayout: AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_MPEG_5_1_D)!)
+precondition(SmeartronicsExtensionAudioUnit.speakerRoles(of: surround) == [2, 0, 1, 4, 5, 3],
+             "Speaker roles must follow the layout's labels")
+precondition(SmeartronicsExtensionAudioUnit.lfeChannelIndex(of: surround) == 5)
+let upmixUnit = try SmeartronicsExtensionAudioUnit(componentDescription: description, options: [])
+try upmixUnit.inputBusses[0].setFormat(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!)
+try upmixUnit.outputBusses[0].setFormat(surround)
+try upmixUnit.allocateRenderResources()
+upmixUnit.deallocateRenderResources()
+do {
+    try upmixUnit.inputBusses[0].setFormat(AVAudioFormat(standardFormatWithSampleRate: 48_000,
+        channelLayout: AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_MPEG_3_0_A)!))
+    try upmixUnit.allocateRenderResources()
+    fatalError("3 in, 6 out must be refused")
+} catch {}
+print("PASS: stereo to 5.1 upmix format and layout roles")

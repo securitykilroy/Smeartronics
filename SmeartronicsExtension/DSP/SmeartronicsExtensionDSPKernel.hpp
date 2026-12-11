@@ -67,13 +67,49 @@ public:
     /// For Swift, which does not import the constant.
     int maxChannels() const { return kMaxChannels; }
 
+    /// What each output speaker is, so a mono or stereo input can be spread
+    /// over a surround layout. Only used when there are more outputs than inputs.
+    enum SpeakerRole : int {
+        kFrontLeft = 0, kFrontRight, kFrontCenter, kLFE,
+        kLeft,      // any other left-side speaker: surrounds, rears, wides, heights
+        kRight,
+        kCenter,    // any other centred speaker: centre surround, top centre
+    };
+
+    /// Set before initialize() for each output channel. Channels never set fall
+    /// back to the usual order for their count (L R C LFE Ls Rs Rls Rrs).
+    void setOutputRole(int channel, int role) {
+        if (channel < 0 || channel >= kMaxChannels || role < kFrontLeft || role > kCenter) return;
+        mRoles[static_cast<size_t>(channel)] = role;
+        mRoleSet[static_cast<size_t>(channel)] = true;
+    }
+
+    /// Mono or stereo in, 1..8 out, or any matching count. The rest the kernel
+    /// cannot render.
+    static bool supportsChannels(int inputs, int outputs) {
+        if (inputs < 1 || outputs < 1 || inputs > kMaxChannels || outputs > kMaxChannels) return false;
+        return inputs == outputs || (inputs <= 2 && outputs > inputs);
+    }
+
     /// `lfeChannel` is the index of the LFE channel in the host's layout, or -1
     /// if there is none. It passes through without entering the loop.
     void initialize(int inputChannelCount, int outputChannelCount, double inSampleRate, int lfeChannel = -1) {
         mSampleRate = inSampleRate;
 
-        mChannelCount = std::clamp(std::min(inputChannelCount, outputChannelCount), 0, kMaxChannels);
+        if (!supportsChannels(inputChannelCount, outputChannelCount)) {
+            // Fall back to the channels both sides share, one loop each.
+            inputChannelCount = outputChannelCount =
+                std::clamp(std::min(inputChannelCount, outputChannelCount), 0, kMaxChannels);
+        }
+        mInputCount = inputChannelCount;
+        mChannelCount = outputChannelCount;
+        if (mInputCount < mChannelCount && lfeChannel < 0) {
+            for (int c = 0; c < mChannelCount; ++c) {
+                if (roleOf(c) == kLFE) { lfeChannel = c; break; }
+            }
+        }
         mLFEChannel = (lfeChannel >= 0 && lfeChannel < mChannelCount && mChannelCount > 1) ? lfeChannel : -1;
+        buildRoutes();
 
         // One loop per channel that is not the LFE. Allocated here, never on the
         // render thread.
@@ -106,6 +142,85 @@ public:
 
     void deInitialize() {
         for (auto& loop : mLoops) loop.tape.release();
+    }
+
+    // MARK: - Channel routing
+
+    /// Where each output channel's loop and dry signal come from. Matching
+    /// counts route each input straight to its own output. Upmixing feeds every
+    /// loop from the input on its side (both, halved, for centred speakers) so
+    /// the wet signal fills the room, while the dry signal stays where a
+    /// mono or stereo source would sit: the front pair, or the centre for mono.
+    struct Route {
+        int sourceA = 0, sourceB = 0;
+        float feedA = 0.0f, feedB = 0.0f;
+        float dryA = 0.0f, dryB = 0.0f;
+    };
+
+    int roleOf(int channel) const {
+        if (mRoleSet[static_cast<size_t>(channel)]) return mRoles[static_cast<size_t>(channel)];
+        static constexpr int kDefaults[kMaxChannels + 1][kMaxChannels] = {
+            {},
+            {kFrontCenter},
+            {kFrontLeft, kFrontRight},
+            {kFrontLeft, kFrontRight, kFrontCenter},
+            {kFrontLeft, kFrontRight, kLeft, kRight},
+            {kFrontLeft, kFrontRight, kFrontCenter, kLeft, kRight},
+            {kFrontLeft, kFrontRight, kFrontCenter, kLFE, kLeft, kRight},
+            {kFrontLeft, kFrontRight, kFrontCenter, kLFE, kLeft, kRight, kCenter},
+            {kFrontLeft, kFrontRight, kFrontCenter, kLFE, kLeft, kRight, kLeft, kRight},
+        };
+        return kDefaults[mChannelCount][channel];
+    }
+
+    void buildRoutes() {
+        mRoutes = {};
+        if (mInputCount == mChannelCount) {
+            for (int c = 0; c < mChannelCount; ++c) {
+                Route& r = mRoutes[static_cast<size_t>(c)];
+                r.sourceA = r.sourceB = c;
+                r.feedA = (c == mLFEChannel) ? 0.0f : 1.0f;
+                r.dryA = 1.0f;
+            }
+            return;
+        }
+
+        const bool stereo = mInputCount == 2;
+        bool hasFrontCenter = false;
+        for (int c = 0; c < mChannelCount; ++c) hasFrontCenter |= roleOf(c) == kFrontCenter;
+        constexpr float kHalfPower = 0.70710678f;
+
+        for (int c = 0; c < mChannelCount; ++c) {
+            Route& r = mRoutes[static_cast<size_t>(c)];
+            r.sourceA = 0;
+            r.sourceB = stereo ? 1 : 0;
+            const int role = (c == mLFEChannel) ? kLFE : roleOf(c);
+            if (role == kLFE) continue;     // silent: nothing in a mono/stereo source is LFE
+
+            if (!stereo) {
+                r.feedA = 1.0f;
+                if (role == kFrontCenter) r.dryA = 1.0f;
+                else if (!hasFrontCenter && (role == kFrontLeft || role == kFrontRight)) r.dryA = kHalfPower;
+                continue;
+            }
+            switch (role) {
+                case kFrontLeft:  r.feedA = 1.0f; r.dryA = 1.0f; break;
+                case kFrontRight: r.feedB = 1.0f; r.dryB = 1.0f; break;
+                case kLeft:       r.feedA = 1.0f; break;
+                case kRight:      r.feedB = 1.0f; break;
+                default:          r.feedA = r.feedB = 0.5f; break;   // centred speakers
+            }
+        }
+    }
+
+    float routedInput(std::span<float const*> inputs, const Route& r, AUAudioFrameCount frame) const {
+        return inputs[static_cast<size_t>(r.sourceA)][frame] * r.feedA
+             + inputs[static_cast<size_t>(r.sourceB)][frame] * r.feedB;
+    }
+
+    float routedDry(std::span<float const*> inputs, const Route& r, AUAudioFrameCount frame) const {
+        return inputs[static_cast<size_t>(r.sourceA)][frame] * r.dryA
+             + inputs[static_cast<size_t>(r.sourceB)][frame] * r.dryB;
     }
 
     // MARK: - Bypass
@@ -255,6 +370,21 @@ public:
      */
     void process(std::span<float const*> inputBuffers, std::span<float *> outputBuffers, AUEventSampleTime bufferStartTime, AUAudioFrameCount frameCount) {
         consumePendingParameters();
+        if (isBypassed() && mChannelCount > 0 && inputBuffers.size() >= static_cast<size_t>(mInputCount)
+            && outputBuffers.size() >= static_cast<size_t>(mChannelCount)) {
+            // Bypass passes the dry signal, laid out as it would be with Mix at 0.
+            for (size_t channel = 0; channel < outputBuffers.size(); ++channel) {
+                if (channel >= static_cast<size_t>(mChannelCount)) {
+                    std::fill_n(outputBuffers[channel], frameCount, 0.0f);
+                    continue;
+                }
+                const Route& r = mRoutes[channel];
+                for (AUAudioFrameCount i = 0; i < frameCount; ++i) {
+                    outputBuffers[channel][i] = routedDry(inputBuffers, r, i);
+                }
+            }
+            return;
+        }
         if (isBypassed()) {
             const size_t channels = std::min(inputBuffers.size(), outputBuffers.size());
             for (size_t channel = 0; channel < channels; ++channel) {
@@ -270,7 +400,7 @@ public:
         // output silence rather than index past what we were given.
         const size_t channelCount = static_cast<size_t>(mChannelCount);
         if (mLoops.empty() || mLoops.front().tape.size() <= 0 ||
-            inputBuffers.size() < channelCount || outputBuffers.size() < channelCount) {
+            inputBuffers.size() < static_cast<size_t>(mInputCount) || outputBuffers.size() < channelCount) {
             for (size_t channel = 0; channel < outputBuffers.size(); ++channel) {
                 std::fill_n(outputBuffers[channel], frameCount, 0.0f);
             }
@@ -361,7 +491,7 @@ public:
 
             for (int index = 0; index < loopCount; ++index) {
                 ChannelLoop& loop = mLoops[static_cast<size_t>(index)];
-                const float in = inputBuffers[static_cast<size_t>(loop.channel)][frameIndex];
+                const float in = routedInput(inputBuffers, mRoutes[static_cast<size_t>(loop.channel)], frameIndex);
 
                 // ---- Input diffuser ------------------------------------------------
                 const float smeared = loop.smear.process(in, smearAmount, smearSize);
@@ -430,15 +560,17 @@ public:
             const float dryAmount = 1.0f - mix;
             for (int index = 0; index < loopCount; ++index) {
                 const size_t channel = static_cast<size_t>(mLoops[static_cast<size_t>(index)].channel);
-                const float in = inputBuffers[channel][frameIndex];
+                const float in = routedDry(inputBuffers, mRoutes[channel], frameIndex);
                 outputBuffers[channel][frameIndex] = (in * dryAmount + wet[static_cast<size_t>(index)] * mix) * outputGain;
             }
 
             // The LFE never enters the loop. Passing it at full level regardless of
-            // Mix keeps the low end of a surround mix intact even at 100% wet.
+            // Mix keeps the low end of a surround mix intact even at 100% wet. When
+            // upmixing there is no LFE source, so its route leaves it silent.
             if (mLFEChannel >= 0) {
                 const size_t channel = static_cast<size_t>(mLFEChannel);
-                outputBuffers[channel][frameIndex] = inputBuffers[channel][frameIndex] * outputGain;
+                outputBuffers[channel][frameIndex] =
+                    routedDry(inputBuffers, mRoutes[channel], frameIndex) * outputGain;
             }
 
             // ---- Metering ----------------------------------------------------------
@@ -582,8 +714,12 @@ private:
 
     // DSP blocks
     std::vector<ChannelLoop> mLoops;
-    int mChannelCount = 0;
+    int mChannelCount = 0;      // outputs; one loop each, bar the LFE
+    int mInputCount = 0;
     int mLFEChannel = -1;
+    std::array<int, kMaxChannels> mRoles{};
+    std::array<bool, kMaxChannels> mRoleSet{};
+    std::array<Route, kMaxChannels> mRoutes{};
     smeartronics::Spreader mSpreader;
     smeartronics::LFO mWow;
     smeartronics::LFO mFlutterA;

@@ -90,12 +90,15 @@ struct Rig {
 struct MultiRig {
     SmeartronicsExtensionDSPKernel kernel;
     int channels;
+    int inputs;
     std::vector<std::vector<float>> in, out;
 
-    MultiRig(int channelCount, int lfeChannel = -1) : channels(channelCount) {
+    // `inputCount` below `channelCount` upmixes, with the kernel's default roles.
+    MultiRig(int channelCount, int lfeChannel = -1, int inputCount = -1)
+        : channels(channelCount), inputs(inputCount < 0 ? channelCount : inputCount) {
         kernel.setMaximumFramesToRender(kBlock);
-        kernel.initialize(channelCount, channelCount, kSR, lfeChannel);
-        in.assign(channelCount, std::vector<float>(kBlock));
+        kernel.initialize(inputs, channelCount, kSR, lfeChannel);
+        in.assign(inputs, std::vector<float>(kBlock));
         out.assign(channelCount, std::vector<float>(kBlock));
     }
 
@@ -103,18 +106,18 @@ struct MultiRig {
 
     template <typename Source, typename Sink>
     void render(long frames, Source source, Sink sink) {
-        std::vector<const float*> ins(channels);
+        std::vector<const float*> ins(inputs);
         std::vector<float*> outs(channels);
         std::vector<float> frame(channels);
         long done = 0;
         while (done < frames) {
             const AUAudioFrameCount n = (AUAudioFrameCount)std::min<long>(kBlock, frames - done);
-            for (int c = 0; c < channels; ++c) {
+            for (int c = 0; c < inputs; ++c) {
                 for (AUAudioFrameCount i = 0; i < n; ++i) in[c][i] = source(done + i, c);
                 ins[c] = in[c].data();
-                outs[c] = out[c].data();
             }
-            kernel.process(std::span<float const*>(ins.data(), channels),
+            for (int c = 0; c < channels; ++c) outs[c] = out[c].data();
+            kernel.process(std::span<float const*>(ins.data(), inputs),
                            std::span<float*>(outs.data(), channels), 0, n);
             for (AUAudioFrameCount i = 0; i < n; ++i) {
                 for (int c = 0; c < channels; ++c) frame[c] = out[c][i];
@@ -459,6 +462,53 @@ static void testSurroundLayout() {
     check(lfeError < 1e-6f, "LFE passes through untouched at 100% wet", detail);
 }
 
+static void testStereoUpmix() {
+    std::printf("Stereo in, 5.1 out: loops fill the room, dry stays in front\n");
+    // Default 5.1 order: L R C LFE Ls Rs.
+    MultiRig rig(6, -1, 2);
+    rig.wetOnlyDefaults(1.0f, 80);
+    rig.set(dryWetMix, 50);
+
+    std::mt19937 rng(5);
+    std::uniform_real_distribution<float> noise(-0.5f, 0.5f);
+
+    // Left input only for 2 s, then silence: the loop carries on alone.
+    std::vector<float> dryPeaks(6, 0.0f), wetPeaks(6, 0.0f);
+    bool finite = true;
+    rig.render((long)(kSR * 5),
+        [&](long i, int c) { return (c == 0 && i < (long)(kSR * 2)) ? noise(rng) : 0.0f; },
+        [&](long i, const std::vector<float>& o) {
+            for (int c = 0; c < 6; ++c) {
+                if (!std::isfinite(o[c])) finite = false;
+                // The first pass of the loop has not come back yet in the first second.
+                auto& peaks = i < (long)(kSR * 0.9) ? dryPeaks : wetPeaks;
+                if (i > (long)(kSR * 2.1) || i < (long)(kSR * 0.9)) peaks[c] = std::max(peaks[c], std::fabs(o[c]));
+            }
+        });
+
+    char detail[160];
+    check(finite, "all six outputs stay finite");
+    std::snprintf(detail, sizeof detail, "(L %.3f, others %.8f)", dryPeaks[0],
+                  std::max({dryPeaks[1], dryPeaks[2], dryPeaks[3], dryPeaks[4], dryPeaks[5]}));
+    check(dryPeaks[0] > 0.1f && std::max({dryPeaks[1], dryPeaks[2], dryPeaks[3], dryPeaks[4], dryPeaks[5]}) < 1e-6f,
+          "dry left input stays on front left only", detail);
+    std::snprintf(detail, sizeof detail, "(L %.3f, C %.3f, Ls %.3f)", wetPeaks[0], wetPeaks[2], wetPeaks[4]);
+    check(wetPeaks[0] > 0.02f && wetPeaks[2] > 0.01f && wetPeaks[4] > 0.02f,
+          "loop plays on left, centre and left surround", detail);
+    std::snprintf(detail, sizeof detail, "(R %.8f, Rs %.8f)", wetPeaks[1], wetPeaks[5]);
+    check(std::max(wetPeaks[1], wetPeaks[5]) < 1e-6f, "right side stays silent at width 0", detail);
+    std::snprintf(detail, sizeof detail, "(LFE %.8f)", std::max(dryPeaks[3], wetPeaks[3]));
+    check(std::max(dryPeaks[3], wetPeaks[3]) < 1e-9f, "LFE stays silent", detail);
+
+    // Bypass passes the dry layout, not the input copied channel by channel.
+    rig.kernel.setBypass(true);
+    float bypassLs = 0.0f, bypassL = 0.0f;
+    rig.render(kBlock * 4, [&](long, int c) { return c == 0 ? 0.25f : 0.0f; },
+        [&](long, const std::vector<float>& o) { bypassL = std::max(bypassL, o[0]); bypassLs = std::max(bypassLs, std::fabs(o[4])); });
+    std::snprintf(detail, sizeof detail, "(L %.3f, Ls %.8f)", bypassL, bypassLs);
+    check(std::fabs(bypassL - 0.25f) < 1e-6f && bypassLs < 1e-9f, "bypass keeps dry on the front pair", detail);
+}
+
 static void testMonoChannel() {
     std::printf("Mono in, mono out\n");
     MultiRig rig(1);
@@ -658,6 +708,7 @@ int main(int argc, char** argv) {
     testWidthMonoAtZero();
     testPanningSurvivesTheLoop();
     testSurroundLayout();
+    testStereoUpmix();
     testMonoChannel();
     testVarispeedGlideIsContinuous();
     testReverseIsStable();
