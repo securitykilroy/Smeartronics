@@ -61,42 +61,31 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
         configureSwiftUIView(audioUnit: audioUnit)
     }
     
-	nonisolated public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
-		return try DispatchQueue.main.sync {
-			
-			audioUnit = try SmeartronicsExtensionAudioUnit(componentDescription: componentDescription, options: [])
-			
-			guard let audioUnit = self.audioUnit as? SmeartronicsExtensionAudioUnit else {
-				log.error("Unable to create SmeartronicsExtensionAudioUnit")
-				return audioUnit!
-			}
-			
-			defer {
-				// Configure the SwiftUI view after creating the AU, instead of in viewDidLoad,
-				// so that the parameter tree is set up before we build our @AUParameterUI properties
-				DispatchQueue.main.async {
-					self.configureSwiftUIView(audioUnit: audioUnit)
-				}
-			}
-			
-			audioUnit.setupParameterTree(SmeartronicsExtensionParameterSpecs.createAUParameterTree())
-			
-			self.observation = audioUnit.observe(\.allParameterValues, options: [.new]) { object, change in
-				guard let tree = audioUnit.parameterTree else { return }
-				
-				// This insures the Audio Unit gets initial values from the host.
-				for param in tree.allParameters { param.value = param.value }
-			}
-			
-			guard audioUnit.parameterTree != nil else {
-				log.error("Unable to access AU ParameterTree")
-				return audioUnit
-			}
-			
-			return audioUnit
-		}
-	}
-    
+    nonisolated public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
+        if Thread.isMainThread {
+            return try MainActor.assumeIsolated {
+                try makeAudioUnit(with: componentDescription)
+            }
+        }
+        return try DispatchQueue.main.sync {
+            try makeAudioUnit(with: componentDescription)
+        }
+    }
+
+    private func makeAudioUnit(with description: AudioComponentDescription) throws -> AUAudioUnit {
+        let unit = try SmeartronicsExtensionAudioUnit(componentDescription: description, options: [])
+        unit.setupParameterTree(SmeartronicsExtensionParameterSpecs.createAUParameterTree())
+        audioUnit = unit
+        observation = unit.observe(\.allParameterValues, options: [.new]) { [weak unit] _, _ in
+            guard let tree = unit?.parameterTree else { return }
+            for param in tree.allParameters { param.value = param.value }
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.configureSwiftUIView(audioUnit: unit)
+        }
+        return unit
+    }
+
     private func configureSwiftUIView(audioUnit: AUAudioUnit) {
         if let host = hostingController {
             host.removeFromParent()

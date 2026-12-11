@@ -5,7 +5,8 @@
 //  Offline verification for SmeartronicsExtensionDSPKernel. Renders the kernel
 //  directly, with no Audio Unit, host or audio device involved, and asserts on the
 //  behaviour that matters: loop timing, stability under runaway feedback, freeze,
-//  clear, stereo collapse, varispeed continuity, reverse, dry-path transparency and
+//  clear, stereo collapse, panning and surround layouts, varispeed continuity,
+//  reverse, dry-path transparency and
 //  saturation behaviour.
 //
 //  Run with ./DSPTests/run.sh
@@ -19,6 +20,9 @@
 #include <random>
 #include <span>
 #include <vector>
+#include <thread>
+#include <string_view>
+#include <atomic>
 
 static double kSR = 48000.0;
 static AUAudioFrameCount kBlock = 512;
@@ -68,6 +72,58 @@ struct Rig {
     }
 
     // A neutral starting point: loop audible, nothing dry, no extras.
+    void wetOnlyDefaults(float loopSeconds, float feedback) {
+        set(smearAmount, 0);       set(smearSize, 50);
+        set(loopTime, loopSeconds); set(loopFeedback, feedback);
+        set(recordLevel, 100);
+        set(feedbackHighPass, 20); set(feedbackLowPass, 16000);
+        set(tapeDrive, 0);         set(wowFlutter, 0);
+        set(reverseMix, 0);        set(stereoWidth, 0);
+        set(dryWetMix, 100);       set(outputGain, 1.0);
+        set(freezeLoop, 0);        set(clearLoop, 0);
+    }
+};
+
+// Any channel count, with an optional LFE. Each channel's input comes from
+// `source(globalIndex, channel)`, and `sink(globalIndex, outputs)` sees every
+// output channel for that sample.
+struct MultiRig {
+    SmeartronicsExtensionDSPKernel kernel;
+    int channels;
+    std::vector<std::vector<float>> in, out;
+
+    MultiRig(int channelCount, int lfeChannel = -1) : channels(channelCount) {
+        kernel.setMaximumFramesToRender(kBlock);
+        kernel.initialize(channelCount, channelCount, kSR, lfeChannel);
+        in.assign(channelCount, std::vector<float>(kBlock));
+        out.assign(channelCount, std::vector<float>(kBlock));
+    }
+
+    void set(SmeartronicsExtensionParameterAddress a, float v) { kernel.setParameter(a, v); }
+
+    template <typename Source, typename Sink>
+    void render(long frames, Source source, Sink sink) {
+        std::vector<const float*> ins(channels);
+        std::vector<float*> outs(channels);
+        std::vector<float> frame(channels);
+        long done = 0;
+        while (done < frames) {
+            const AUAudioFrameCount n = (AUAudioFrameCount)std::min<long>(kBlock, frames - done);
+            for (int c = 0; c < channels; ++c) {
+                for (AUAudioFrameCount i = 0; i < n; ++i) in[c][i] = source(done + i, c);
+                ins[c] = in[c].data();
+                outs[c] = out[c].data();
+            }
+            kernel.process(std::span<float const*>(ins.data(), channels),
+                           std::span<float*>(outs.data(), channels), 0, n);
+            for (AUAudioFrameCount i = 0; i < n; ++i) {
+                for (int c = 0; c < channels; ++c) frame[c] = out[c][i];
+                sink(done + i, frame);
+            }
+            done += n;
+        }
+    }
+
     void wetOnlyDefaults(float loopSeconds, float feedback) {
         set(smearAmount, 0);       set(smearSize, 50);
         set(loopTime, loopSeconds); set(loopFeedback, feedback);
@@ -292,7 +348,7 @@ static void testClearSurvivesLongerLoopTime() {
 }
 
 static void testWidthMonoAtZero() {
-    std::printf("Width control reaches true mono\n");
+    std::printf("Width 0 keeps a mono source mono\n");
     Rig rig;
     rig.wetOnlyDefaults(4.0f, 80);
     rig.set(stereoWidth, 0);
@@ -319,6 +375,109 @@ static void testWidthMonoAtZero() {
         [&](long, float l, float r) { wideDiff = std::max(wideDiff, std::fabs(l - r)); });
     std::snprintf(detail, sizeof detail, "(max L-R %.4f)", wideDiff);
     check(wideDiff > 0.05f, "L and R decorrelated at width 100", detail);
+}
+
+static void testPanningSurvivesTheLoop() {
+    std::printf("A hard-panned source stays on its side of the loop\n");
+    MultiRig rig(2);
+    rig.wetOnlyDefaults(2.0f, 85);
+    rig.set(tapeDrive, 60);
+    rig.set(wowFlutter, 40);
+    rig.set(smearAmount, 60);
+
+    std::mt19937 rng(9);
+    std::uniform_real_distribution<float> noise(-0.5f, 0.5f);
+
+    // Left only for the first 4 seconds, then silence while the loop repeats.
+    float leftPeak = 0.0f, rightPeak = 0.0f;
+    rig.render((long)(kSR * 10),
+        [&](long i, int c) { return (c == 0 && i < (long)(kSR * 4)) ? noise(rng) : 0.0f; },
+        [&](long i, const std::vector<float>& o) {
+            if (i > (long)(kSR * 4)) {
+                leftPeak = std::max(leftPeak, std::fabs(o[0]));
+                rightPeak = std::max(rightPeak, std::fabs(o[1]));
+            }
+        });
+
+    char detail[96];
+    std::snprintf(detail, sizeof detail, "(left %.3f, right %.8f)", leftPeak, rightPeak);
+    check(leftPeak > 0.05f, "loop audible on the left", detail);
+    check(rightPeak < 1e-6f, "nothing leaks to the right at width 0", detail);
+
+    // Opened up, the spreader may bleed some across, but the image must still
+    // lean clearly to the side it was played on.
+    MultiRig wide(2);
+    wide.wetOnlyDefaults(2.0f, 85);
+    wide.set(stereoWidth, 100);
+    std::mt19937 rng2(9);
+    double leftEnergy = 0.0, rightEnergy = 0.0;
+    wide.render((long)(kSR * 10),
+        [&](long i, int c) { return (c == 0 && i < (long)(kSR * 4)) ? noise(rng2) : 0.0f; },
+        [&](long i, const std::vector<float>& o) {
+            if (i > (long)(kSR * 4)) { leftEnergy += o[0] * o[0]; rightEnergy += o[1] * o[1]; }
+        });
+    std::snprintf(detail, sizeof detail, "(left/right energy %.1f)", leftEnergy / std::max(rightEnergy, 1e-12));
+    check(leftEnergy > rightEnergy * 4.0, "image still leans left at width 100", detail);
+}
+
+static void testSurroundLayout() {
+    std::printf("5.1: each channel loops on its own and the LFE passes through\n");
+    // L R C LFE Ls Rs, with the LFE at index 3.
+    const int lfe = 3;
+    MultiRig rig(6, lfe);
+    rig.wetOnlyDefaults(1.5f, 85);
+
+    std::mt19937 rng(21);
+    std::uniform_real_distribution<float> noise(-0.5f, 0.5f);
+    auto lfeTone = [](long i) -> float { return 0.6f * std::sin(2.0 * M_PI * 50.0 * (double)i / kSR); };
+
+    // Centre only (plus the LFE tone), for 3 seconds, then silence on the centre.
+    std::vector<float> peaks(6, 0.0f);
+    float lfeError = 0.0f;
+    bool finite = true;
+    rig.render((long)(kSR * 8),
+        [&](long i, int c) {
+            if (c == lfe) return lfeTone(i);
+            return (c == 2 && i < (long)(kSR * 3)) ? noise(rng) : 0.0f;
+        },
+        [&](long i, const std::vector<float>& o) {
+            for (int c = 0; c < 6; ++c) if (!std::isfinite(o[c])) finite = false;
+            lfeError = std::max(lfeError, (float)std::fabs(o[lfe] - lfeTone(i)));
+            if (i > (long)(kSR * 3)) {
+                for (int c = 0; c < 6; ++c) peaks[c] = std::max(peaks[c], std::fabs(o[c]));
+            }
+        });
+
+    char detail[128];
+    check(finite, "all six outputs stay finite");
+    std::snprintf(detail, sizeof detail, "(centre %.3f)", peaks[2]);
+    check(peaks[2] > 0.05f, "loop audible on the centre", detail);
+    const float others = std::max({peaks[0], peaks[1], peaks[4], peaks[5]});
+    std::snprintf(detail, sizeof detail, "(loudest other %.8f)", others);
+    check(others < 1e-6f, "nothing leaks to L, R or surrounds at width 0", detail);
+    std::snprintf(detail, sizeof detail, "(max error %.8f)", lfeError);
+    check(lfeError < 1e-6f, "LFE passes through untouched at 100% wet", detail);
+}
+
+static void testMonoChannel() {
+    std::printf("Mono in, mono out\n");
+    MultiRig rig(1);
+    rig.wetOnlyDefaults(1.0f, 85);
+    rig.set(stereoWidth, 100);
+
+    float peak = 0.0f;
+    bool finite = true;
+    rig.render((long)(kSR * 4),
+        [](long i, int) { return i < 64 ? 0.8f : 0.0f; },
+        [&](long i, const std::vector<float>& o) {
+            if (!std::isfinite(o[0])) finite = false;
+            if (i > (long)(kSR * 0.5)) peak = std::max(peak, std::fabs(o[0]));
+        });
+
+    char detail[64];
+    std::snprintf(detail, sizeof detail, "(peak %.3f)", peak);
+    check(finite, "mono output stays finite");
+    check(peak > 0.02f, "mono loop repeats", detail);
 }
 
 static void testVarispeedGlideIsContinuous() {
@@ -429,12 +588,67 @@ static void testSaturationCompressesOldLayers() {
     check(after > 0.01f, "loop survives the new note", detail);
 }
 
+static void testParameterHandoff() {
+    std::printf("Parameter handoff preserves startup values and event order\n");
+    SmeartronicsExtensionDSPKernel kernel;
+    kernel.setParameter(loopTime, 3.0f);
+    kernel.setParameter(dryWetMix, 0);
+    kernel.initialize(1, 1, kSR);
+    check(std::fabs(kernel.currentLoopSeconds() - 3.0f) < 1e-5f,
+          "pre-allocation parameters are snapped at startup");
+    kernel.setParameter(outputGain, 0.5f);
+    AURenderEvent event {};
+    event.parameter.eventType = AURenderEventParameter;
+    event.parameter.parameterAddress = outputGain;
+    event.parameter.value = 1.0f;
+    kernel.handleOneEvent(0, &event);
+    std::vector<float> input(kBlock, 0.25f), output(kBlock);
+    const float* ins[] = {input.data()};
+    float* outs[] = {output.data()};
+    kernel.process(ins, outs, 0, kBlock);
+    check(kernel.getParameter(outputGain) == 1.0f && output.back() == 0.25f,
+          "scheduled event supersedes earlier UI value");
+}
+
+static void testConcurrentControls() {
+    std::printf("Rendering tolerates concurrent controls and meter reads\n");
+    Rig rig;
+    std::atomic<bool> started {false}, done {false};
+    std::atomic<bool> metersFinite {true};
+    std::thread controls([&] {
+        started.store(true);
+        unsigned i = 0;
+        while (!done.load()) {
+            rig.kernel.setParameter(loopTime, 3.0f + float(i % 13));
+            rig.kernel.setParameter(dryWetMix, float(i % 101));
+            rig.kernel.setParameter(clearLoop, 1);
+            rig.kernel.setParameter(clearLoop, 0);
+            rig.kernel.setBypass(i % 2);
+            (void)rig.kernel.getParameter(loopTime);
+            if (!std::isfinite(rig.kernel.loopPhase()) ||
+                !std::isfinite(rig.kernel.loopLevel()) ||
+                !std::isfinite(rig.kernel.currentLoopSeconds())) metersFinite.store(false);
+            ++i;
+        }
+    });
+    while (!started.load()) std::this_thread::yield();
+    bool finite = true;
+    rig.render(static_cast<long>(kSR), [](long) { return 0.1f; },
+               [&](long, float l, float r) { finite &= std::isfinite(l) && std::isfinite(r); });
+    done.store(true);
+    controls.join();
+    check(finite && metersFinite.load(), "concurrent render and readouts stay finite");
+}
+
 int main(int argc, char** argv) {
     if (argc > 1) kSR = atof(argv[1]);
     if (argc > 2) kBlock = (AUAudioFrameCount)atoi(argv[2]);
 
     std::printf("\nSmeartronics DSP kernel — offline verification @ %.0f Hz, %u-frame blocks\n\n",
                 kSR, kBlock);
+    testParameterHandoff();
+    testConcurrentControls();
+    if (argc > 3 && std::string_view(argv[3]) == "--concurrency-only") return gFailures ? 1 : 0;
     testLoopTiming();
     testStabilityAtHighFeedback();
     testFreezeHolds();
@@ -442,6 +656,9 @@ int main(int argc, char** argv) {
     testClearSilencesReverseHeads();
     testClearSurvivesLongerLoopTime();
     testWidthMonoAtZero();
+    testPanningSurvivesTheLoop();
+    testSurroundLayout();
+    testMonoChannel();
     testVarispeedGlideIsContinuous();
     testReverseIsStable();
     testDryPathIsClean();

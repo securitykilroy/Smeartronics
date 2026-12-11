@@ -10,8 +10,13 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <algorithm>
 #import <cmath>
+#import <array>
 #import <vector>
 #import <span>
+#include <atomic>
+#include <bit>
+#include <memory>
+#include <cstdint>
 
 #import "SmeartronicsExtensionParameterAddresses.h"
 
@@ -25,41 +30,68 @@
 /*
  SmeartronicsExtensionDSPKernel
 
- Signal flow, per sample:
+ Signal flow, per sample, for each channel (LFE excepted):
 
-     in L/R ──┬────────────────────────── dry ─────────────────────────┐
-              │                                                        │
-         sum→mono → Diffuser (smear) ──┬── x Record ──┐                │
-                                       │              ▼                │
-                                       │   saturate(LP(HP(playback))   │
-                                       │             x Feedback        │
-                                       │             + new input)      │
-                                       │              │                │
-                                       │              ▼ DC block       │
-                                       │        ┌── tape write ──┐     │
-                                       │        │  TapeLoop      │     │
-                                       │        └── playback ────┘     │
-                                       │              │                │
-                                       │       forward │ reverse       │
-                                       │              ▼                │
-                                       │        StereoWidener ─── wet ─┤
-                                       │                               ▼
-                                       └────────────────────────── Mix → out
- 
+     in[c] ──┬──────────────────────────── dry ────────────────────────┐
+             │                                                         │
+       Diffuser (smear) ──┬── x Record ──┐                             │
+                          │              ▼                             │
+                          │   saturate(LP(HP(playback))                │
+                          │             x Feedback                     │
+                          │             + new input)                   │
+                          │              │                             │
+                          │              ▼ DC block                    │
+                          │        ┌── tape write ──┐                  │
+                          │        │  TapeLoop[c]   │                  │
+                          │        └── playback ────┘                  │
+                          │              │                             │
+                          │       forward │ reverse                    │
+                          │              ▼                             │
+                          │     Spreader (all channels) ─── wet ───────┤
+                          │                                            ▼
+                          └──────────────────────────────────── Mix → out[c]
+
+ Every channel runs its own loop, so whatever image the input has (panning,
+ automation, surround placement) carries through into the loop. The transport is
+ shared: loop time, wow and flutter, feedback, freeze and clear are computed once
+ per sample and applied to every channel, so the channels stay in lockstep and
+ the image cannot drift. The LFE channel, if the host names one, bypasses the
+ loop entirely.
+
  As a non-ObjC class, this is safe to use from render thread.
  */
 class SmeartronicsExtensionDSPKernel {
 public:
-    void initialize(int inputChannelCount, int outputChannelCount, double inSampleRate) {
+    static constexpr int kMaxChannels = smeartronics::Spreader::kMaxChannels;
+
+    /// For Swift, which does not import the constant.
+    int maxChannels() const { return kMaxChannels; }
+
+    /// `lfeChannel` is the index of the LFE channel in the host's layout, or -1
+    /// if there is none. It passes through without entering the loop.
+    void initialize(int inputChannelCount, int outputChannelCount, double inSampleRate, int lfeChannel = -1) {
         mSampleRate = inSampleRate;
 
-        mTape.prepare(inSampleRate);
-        mSmear.prepare(inSampleRate);
-        mWidener.prepare(inSampleRate);
+        mChannelCount = std::clamp(std::min(inputChannelCount, outputChannelCount), 0, kMaxChannels);
+        mLFEChannel = (lfeChannel >= 0 && lfeChannel < mChannelCount && mChannelCount > 1) ? lfeChannel : -1;
 
-        mHighPass.setSampleRate(inSampleRate);
-        mLowPass.setSampleRate(inSampleRate);
-        mDCBlocker.setSampleRate(inSampleRate);
+        // One loop per channel that is not the LFE. Allocated here, never on the
+        // render thread.
+        mLoops.clear();
+        mLoops.resize(static_cast<size_t>(mChannelCount - (mLFEChannel >= 0 ? 1 : 0)));
+        for (int c = 0, loop = 0; c < mChannelCount; ++c) {
+            if (c == mLFEChannel) continue;
+            ChannelLoop& l = mLoops[static_cast<size_t>(loop)];
+            l.channel = c;
+            l.tape.prepare(inSampleRate);
+            l.smear.prepare(inSampleRate);
+            l.highPass.setSampleRate(inSampleRate);
+            l.lowPass.setSampleRate(inSampleRate);
+            l.dcBlocker.setSampleRate(inSampleRate);
+            ++loop;
+        }
+
+        mSpreader.prepare(inSampleRate);
 
         // Wow is the slow drift of a tape transport; flutter is the faster scrape
         // against the heads. Two flutter rates keep it from sounding like vibrato.
@@ -68,24 +100,63 @@ public:
         mFlutterB.configure(inSampleRate, 11.7f, 2.4f);
 
         configureSmoothers();
+        consumePendingParameters();
         resetState();
     }
 
     void deInitialize() {
-        mTape.release();
+        for (auto& loop : mLoops) loop.tape.release();
     }
 
     // MARK: - Bypass
-    bool isBypassed() {
-        return mBypassed;
+    bool isBypassed() const {
+        return mControls->bypassed.load(std::memory_order_relaxed);
     }
 
-    void setBypass(bool shouldBypass) {
-        mBypassed = shouldBypass;
+    void setBypass(bool shouldBypass) const {
+        mControls->bypassed.store(shouldBypass, std::memory_order_relaxed);
     }
 
     // MARK: - Parameter Getter / Setter
-    void setParameter(AUParameterAddress address, AUValue value) {
+    // Only the mailbox is shared with control/UI threads. DSP state is owned by
+    // the render thread (or resource allocation while rendering is stopped).
+    void setParameter(AUParameterAddress address, AUValue value) const {
+        if (address >= kParameterCount || !std::isfinite(value)) return;
+        auto& slot = mControls->parameters[address];
+        uint64_t old = slot.load(std::memory_order_relaxed);
+        uint64_t next;
+        do {
+            next = uint64_t(std::bit_cast<uint32_t>(value)) | kPending;
+            // Preserve a brief Clear press even if release arrives before render.
+            next |= old & kClearTriggered;
+            if (address == clearLoop && value >= 0.5f &&
+                std::bit_cast<float>(uint32_t(old)) < 0.5f) {
+                next |= kClearTriggered;
+            }
+        } while (!slot.compare_exchange_weak(old, next, std::memory_order_relaxed));
+    }
+
+    AUValue getParameter(AUParameterAddress address) const {
+        if (address >= kParameterCount) return 0.0f;
+        return std::bit_cast<float>(uint32_t(mControls->parameters[address].load(std::memory_order_relaxed)));
+    }
+
+private:
+    void consumePendingParameters() {
+        for (AUParameterAddress address = 0; address < kParameterCount; ++address) {
+            auto& slot = mControls->parameters[address];
+            if (!(slot.load(std::memory_order_relaxed) & kPending)) continue;
+            const uint64_t update = slot.fetch_and(kValueMask, std::memory_order_relaxed);
+            if (address == clearLoop) {
+                if (update & kClearTriggered) triggerClear();
+                mClearParam = std::bit_cast<float>(uint32_t(update));
+            } else {
+                applyParameter(address, std::bit_cast<float>(uint32_t(update)));
+            }
+        }
+    }
+
+    void applyParameter(AUParameterAddress address, AUValue value) {
         switch (address) {
             case SmeartronicsExtensionParameterAddress::smearAmount:
                 mSmearAmountParam = value;
@@ -145,67 +216,33 @@ public:
                 mFreezeParam = value;
                 mFreeze.setTarget(value >= 0.5f ? 1.0f : 0.0f);
                 break;
-            case SmeartronicsExtensionParameterAddress::clearLoop:
-                mClearParam = value;
-                // Momentary: fire once on the rising edge so that a host holding the
-                // parameter at 1.0 does not wipe the tape continuously.
-                if (value >= 0.5f && !mClearArmed) {
-                    triggerClear();
-                }
-                mClearArmed = (value >= 0.5f);
-                break;
+            default: break;
         }
     }
 
-    AUValue getParameter(AUParameterAddress address) {
-        // Return the goal. It is not thread safe to return the ramping value.
-
-        switch (address) {
-            case SmeartronicsExtensionParameterAddress::smearAmount:      return mSmearAmountParam;
-            case SmeartronicsExtensionParameterAddress::smearSize:        return mSmearSizeParam;
-            case SmeartronicsExtensionParameterAddress::loopTime:         return mLoopTimeParam;
-            case SmeartronicsExtensionParameterAddress::loopFeedback:     return mFeedbackParam;
-            case SmeartronicsExtensionParameterAddress::recordLevel:      return mRecordLevelParam;
-            case SmeartronicsExtensionParameterAddress::feedbackHighPass: return mHighPassParam;
-            case SmeartronicsExtensionParameterAddress::feedbackLowPass:  return mLowPassParam;
-            case SmeartronicsExtensionParameterAddress::tapeDrive:        return mDriveParam;
-            case SmeartronicsExtensionParameterAddress::wowFlutter:       return mWowFlutterParam;
-            case SmeartronicsExtensionParameterAddress::reverseMix:       return mReverseMixParam;
-            case SmeartronicsExtensionParameterAddress::stereoWidth:      return mWidthParam;
-            case SmeartronicsExtensionParameterAddress::dryWetMix:        return mMixParam;
-            case SmeartronicsExtensionParameterAddress::outputGain:       return mOutputGainParam;
-            case SmeartronicsExtensionParameterAddress::freezeLoop:       return mFreezeParam;
-            case SmeartronicsExtensionParameterAddress::clearLoop:        return mClearParam;
-
-            default: return 0.f;
-        }
-    }
-
+public:
     // MARK: - UI Metering
     //
-    // Plain floats rather than std::atomic: atomics would delete the kernel's copy
-    // constructor and it would stop importing into Swift as a value type. These are
-    // naturally-aligned 32-bit scalars written once per render block and read by a
-    // 30 Hz UI poll, where a torn read is not a meaningful failure mode.
+    // Independently published lock-free readouts; UI never reads smoother state.
 
     /// Position of the playback head within the loop, 0..1.
-    float loopPhase() const { return mLoopPhaseReadout; }
+    float loopPhase() const { return mControls->loopPhase.load(std::memory_order_relaxed); }
 
     /// Smoothed peak level of the tape playback, for the loop indicator.
-    float loopLevel() const { return mLoopLevelReadout; }
+    float loopLevel() const { return mControls->loopLevel.load(std::memory_order_relaxed); }
 
     /// Seconds of tape currently in the loop, for the UI readout.
     float currentLoopSeconds() const {
-        return (mSampleRate > 0.0) ? static_cast<float>(mDelaySamples.value() / mSampleRate) : 0.0f;
+        return mControls->loopSeconds.load(std::memory_order_relaxed);
     }
 
     // MARK: - Max Frames
     AUAudioFrameCount maximumFramesToRender() const {
-        return mMaxFramesToRender;
+        return mControls->maxFrames.load(std::memory_order_relaxed);
     }
 
-    void setMaximumFramesToRender(const AUAudioFrameCount &maxFrames) {
-        mMaxFramesToRender = maxFrames;
+    void setMaximumFramesToRender(const AUAudioFrameCount &maxFrames) const {
+        mControls->maxFrames.store(maxFrames, std::memory_order_relaxed);
     }
 
     // MARK: - Musical Context
@@ -217,44 +254,56 @@ public:
      MARK: - Internal Process
      */
     void process(std::span<float const*> inputBuffers, std::span<float *> outputBuffers, AUEventSampleTime bufferStartTime, AUAudioFrameCount frameCount) {
-        if (mBypassed) {
+        consumePendingParameters();
+        if (isBypassed()) {
             const size_t channels = std::min(inputBuffers.size(), outputBuffers.size());
             for (size_t channel = 0; channel < channels; ++channel) {
                 std::copy_n(inputBuffers[channel], frameCount, outputBuffers[channel]);
             }
-            return;
-        }
-
-        if (mTape.size() <= 0) {
-            for (size_t channel = 0; channel < outputBuffers.size(); ++channel) {
+            for (size_t channel = channels; channel < outputBuffers.size(); ++channel) {
                 std::fill_n(outputBuffers[channel], frameCount, 0.0f);
             }
             return;
         }
 
+        // Not prepared, or handed fewer buffers than we were initialized for:
+        // output silence rather than index past what we were given.
+        const size_t channelCount = static_cast<size_t>(mChannelCount);
+        if (mLoops.empty() || mLoops.front().tape.size() <= 0 ||
+            inputBuffers.size() < channelCount || outputBuffers.size() < channelCount) {
+            for (size_t channel = 0; channel < outputBuffers.size(); ++channel) {
+                std::fill_n(outputBuffers[channel], frameCount, 0.0f);
+            }
+            return;
+        }
+        for (size_t channel = channelCount; channel < outputBuffers.size(); ++channel) {
+            std::fill_n(outputBuffers[channel], frameCount, 0.0f);
+        }
+
         // A Clear in progress zeroes the rest of the tape a slice per block, paced
         // in triggerClear() to finish well before the write head stops laying down
         // silence. Done up front so the whole block reads already-wiped tape.
-        if (mTape.isWiping()) {
-            mTape.wipeSome(static_cast<int>(frameCount) * mWipeSamplesPerFrame);
+        for (auto& loop : mLoops) {
+            if (loop.tape.isWiping()) {
+                loop.tape.wipeSome(static_cast<int>(frameCount) * mWipeSamplesPerFrame);
+            }
         }
 
-        const size_t inputChannels = inputBuffers.size();
-        const size_t outputChannels = outputBuffers.size();
+        const int loopCount = static_cast<int>(mLoops.size());
         const float sampleRateF = static_cast<float>(mSampleRate);
 
         // Cutoffs are recalculated per block rather than per sample: a tan() and a
         // reciprocal per filter per sample is real cost, and the smoothers make the
         // block-rate steps inaudible.
-        mHighPass.setCutoff(mHighPassHz.value());
-        mLowPass.setCutoff(mLowPassHz.value());
+        for (auto& loop : mLoops) {
+            loop.highPass.setCutoff(mHighPassHz.value());
+            loop.lowPass.setCutoff(mLowPassHz.value());
+        }
+
+        std::array<float, kMaxChannels> wet {};
 
         for (AUAudioFrameCount frameIndex = 0; frameIndex < frameCount; ++frameIndex) {
-            const float inL = inputBuffers[0][frameIndex];
-            const float inR = (inputChannels > 1) ? inputBuffers[1][frameIndex] : inL;
-            const float mono = 0.5f * (inL + inR);
-
-            // ---- Smoothed controls -------------------------------------------------
+            // ---- Smoothed controls (shared by every channel) -----------------------
             const float smearAmount = mSmearAmount.next();
             const float smearSize   = mSmearSize.next();
             const float feedback    = mFeedback.next();
@@ -276,9 +325,6 @@ public:
             const float effectiveRecord   = recordLevel * (1.0f - freeze);
             const float effectiveFeedback = smeartronics::lerp(feedback, 1.0f, freeze);
 
-            // ---- Input diffuser ----------------------------------------------------
-            const float smeared = mSmear.process(mono, smearAmount, smearSize);
-
             // ---- Tape transport ----------------------------------------------------
             // Capped at two samples of head movement per sample, so the read rate
             // stays within roughly a third to three times normal: a strong, clearly
@@ -287,101 +333,129 @@ public:
 
             // Wow and flutter modulate the read offset only. Because the write head
             // runs at a fixed rate, a moving read offset is a change in playback
-            // rate, i.e. genuine pitch wobble rather than amplitude tremolo.
+            // rate, i.e. genuine pitch wobble rather than amplitude tremolo. One
+            // transport for all channels, so they wobble together.
             const float wowSamples =
                 wowAmount * sampleRateF *
                 (0.0035f * mWow.next() + 0.0006f * mFlutterA.next() + 0.0003f * mFlutterB.next());
 
             const float readOffset = std::max(4.0f, delayTarget + wowSamples);
-            const float playback = mTape.readAt(readOffset);
-
-            // ---- Feedback conditioning --------------------------------------------
-            // High-pass first so the low-frequency build-up never reaches the
-            // saturator, where it would eat all the headroom and grey everything out.
-            float conditioned = mHighPass.processHighPass(playback);
-            conditioned = mLowPass.processLowPass(conditioned);
-
-            // The saturator sees the *sum* of the decaying loop and the new note, so
-            // a fresh bow stroke is itself what compresses the older layers down.
+            const float reverseWindow = std::min(delayTarget,
+                                                 smeartronics::TapeLoop::kMaxReverseWindowSeconds * sampleRateF);
             const float pre = smeartronics::drivePreGain(drive);
-            float toRecord = smeartronics::tapeSaturate(conditioned * effectiveFeedback + smeared * effectiveRecord,
-                                                        pre);
-            toRecord = mDCBlocker.process(toRecord);
-
-            // Last-resort guard: at >100% feedback the loop is deliberately unstable,
-            // and the saturator's ceiling is what holds it. This catches anything the
-            // ceiling cannot, without ever engaging in normal use.
-            toRecord = std::clamp(toRecord, -4.0f, 4.0f);
-
-            // Frozen, the playback goes straight back to tape. The filters, the
-            // biased saturator (small-signal gain ~0.994) and the DC blocker each
-            // take a little on every pass, and at unity feedback that still adds
-            // up to the pad halving within half a minute. They keep running on
-            // the playback regardless, so unfreezing crossfades back into a
-            // feedback path whose state is already current.
-            toRecord = smeartronics::lerp(toRecord, playback, freeze);
+            const float makeup = clearFade * smeartronics::driveOutputMakeup(drive);
 
             // While clearing, zeroes are laid down at the write head. After one loop
             // period the tape is genuinely empty, with no memset on the render thread.
+            bool clearing = false;
+            bool clearFinished = false;
             if (mClearSamplesRemaining > 0) {
-                toRecord = 0.0f;
+                clearing = true;
                 if (--mClearSamplesRemaining == 0) {
+                    clearFinished = true;
                     mClearFade.setTarget(1.0f);
-
-                    // The read head only reaches the silence one loop period after
-                    // clearing begins, so the feedback filters are still being fed
-                    // the old loop at full level right up to this moment. Left
-                    // alone, they ring down into the first samples written after
-                    // the wipe, and that ringdown then recirculates for minutes.
-                    mHighPass.reset();
-                    mLowPass.reset();
-                    mDCBlocker.reset();
                 }
             }
 
-            mTape.write(smeartronics::undenormal(toRecord));
+            float peak = 0.0f;
 
-            // ---- Playback tap ------------------------------------------------------
-            const float reverseWindow = std::min(delayTarget,
-                                                 smeartronics::TapeLoop::kMaxReverseWindowSeconds * sampleRateF);
+            for (int index = 0; index < loopCount; ++index) {
+                ChannelLoop& loop = mLoops[static_cast<size_t>(index)];
+                const float in = inputBuffers[static_cast<size_t>(loop.channel)][frameIndex];
 
-            float loopOut = playback;
-            if (reverseMix > 1.0e-4f) {
-                loopOut = smeartronics::lerp(playback, mTape.readReverse(reverseWindow), reverseMix);
-            } else {
-                mTape.advanceReverse(reverseWindow);
+                // ---- Input diffuser ------------------------------------------------
+                const float smeared = loop.smear.process(in, smearAmount, smearSize);
+
+                const float playback = loop.tape.readAt(readOffset);
+
+                // ---- Feedback conditioning ----------------------------------------
+                // High-pass first so the low-frequency build-up never reaches the
+                // saturator, where it would eat all the headroom and grey everything out.
+                float conditioned = loop.highPass.processHighPass(playback);
+                conditioned = loop.lowPass.processLowPass(conditioned);
+
+                // The saturator sees the *sum* of the decaying loop and the new note, so
+                // a fresh bow stroke is itself what compresses the older layers down.
+                float toRecord = smeartronics::tapeSaturate(conditioned * effectiveFeedback + smeared * effectiveRecord,
+                                                            pre);
+                toRecord = loop.dcBlocker.process(toRecord);
+
+                // Last-resort guard: at >100% feedback the loop is deliberately unstable,
+                // and the saturator's ceiling is what holds it. This catches anything the
+                // ceiling cannot, without ever engaging in normal use.
+                toRecord = std::clamp(toRecord, -4.0f, 4.0f);
+
+                // Frozen, the playback goes straight back to tape. The filters, the
+                // biased saturator (small-signal gain ~0.994) and the DC blocker each
+                // take a little on every pass, and at unity feedback that still adds
+                // up to the pad halving within half a minute. They keep running on
+                // the playback regardless, so unfreezing crossfades back into a
+                // feedback path whose state is already current.
+                toRecord = smeartronics::lerp(toRecord, playback, freeze);
+
+                if (clearing) {
+                    toRecord = 0.0f;
+                    if (clearFinished) {
+                        // The read head only reaches the silence one loop period after
+                        // clearing begins, so the feedback filters are still being fed
+                        // the old loop at full level right up to this moment. Left
+                        // alone, they ring down into the first samples written after
+                        // the wipe, and that ringdown then recirculates for minutes.
+                        loop.highPass.reset();
+                        loop.lowPass.reset();
+                        loop.dcBlocker.reset();
+                    }
+                }
+
+                loop.tape.write(smeartronics::undenormal(toRecord));
+
+                // ---- Playback tap --------------------------------------------------
+                float loopOut = playback;
+                if (reverseMix > 1.0e-4f) {
+                    loopOut = smeartronics::lerp(playback, loop.tape.readReverse(reverseWindow), reverseMix);
+                } else {
+                    loop.tape.advanceReverse(reverseWindow);
+                }
+
+                // Makeup for the ceiling that drive imposed, applied here rather than in
+                // the feedback path so that it cannot turn the loop into a net gain.
+                wet[static_cast<size_t>(index)] = loopOut * makeup;
+
+                peak = std::max(peak, std::fabs(playback));
             }
 
-            // Makeup for the ceiling that drive imposed, applied here rather than in
-            // the feedback path so that it cannot turn the loop into a net gain.
-            loopOut *= clearFade * smeartronics::driveOutputMakeup(drive);
-
             // ---- Output stage ------------------------------------------------------
-            float wetL = 0.0f;
-            float wetR = 0.0f;
-            mWidener.process(loopOut, width, wetL, wetR);
+            mSpreader.process(wet.data(), loopCount, width);
 
             const float dryAmount = 1.0f - mix;
-            outputBuffers[0][frameIndex] = (inL * dryAmount + wetL * mix) * outputGain;
-            if (outputChannels > 1) {
-                outputBuffers[1][frameIndex] = (inR * dryAmount + wetR * mix) * outputGain;
+            for (int index = 0; index < loopCount; ++index) {
+                const size_t channel = static_cast<size_t>(mLoops[static_cast<size_t>(index)].channel);
+                const float in = inputBuffers[channel][frameIndex];
+                outputBuffers[channel][frameIndex] = (in * dryAmount + wet[static_cast<size_t>(index)] * mix) * outputGain;
+            }
+
+            // The LFE never enters the loop. Passing it at full level regardless of
+            // Mix keeps the low end of a surround mix intact even at 100% wet.
+            if (mLFEChannel >= 0) {
+                const size_t channel = static_cast<size_t>(mLFEChannel);
+                outputBuffers[channel][frameIndex] = inputBuffers[channel][frameIndex] * outputGain;
             }
 
             // ---- Metering ----------------------------------------------------------
             mLoopPhaseCounter += 1.0f;
             if (mLoopPhaseCounter >= delayTarget) mLoopPhaseCounter -= delayTarget;
 
-            const float magnitude = std::fabs(playback);
-            if (magnitude > mLoopLevel) {
-                mLoopLevel = magnitude;
+            if (peak > mLoopLevel) {
+                mLoopLevel = peak;
             } else {
-                mLoopLevel += (magnitude - mLoopLevel) * mLevelDecay;
+                mLoopLevel += (peak - mLoopLevel) * mLevelDecay;
             }
         }
 
         // One cross-thread write per block rather than per sample.
-        mLoopPhaseReadout = (mDelaySamples.value() > 1.0f) ? (mLoopPhaseCounter / mDelaySamples.value()) : 0.0f;
-        mLoopLevelReadout = smeartronics::undenormal(mLoopLevel);
+        mControls->loopPhase.store((mDelaySamples.value() > 1.0f) ? (mLoopPhaseCounter / mDelaySamples.value()) : 0.0f, std::memory_order_relaxed);
+        mControls->loopLevel.store(smeartronics::undenormal(mLoopLevel), std::memory_order_relaxed);
+        mControls->loopSeconds.store(static_cast<float>(mDelaySamples.value() / mSampleRate), std::memory_order_relaxed);
     }
 
     void handleOneEvent(AUEventSampleTime now, AURenderEvent const *event) {
@@ -425,12 +499,16 @@ private:
     }
 
     void resetState() {
-        mTape.wipe();
-        mSmear.reset();
-        mWidener.reset();
-        mHighPass.reset();
-        mLowPass.reset();
-        mDCBlocker.reset();
+        for (auto& loop : mLoops) {
+            loop.tape.wipe();
+            loop.smear.reset();
+            loop.highPass.reset();
+            loop.lowPass.reset();
+            loop.dcBlocker.reset();
+            loop.highPass.setCutoff(mHighPassParam);
+            loop.lowPass.setCutoff(mLowPassParam);
+        }
+        mSpreader.reset();
 
         // Snap every smoother to the value the host already handed us, so the plugin
         // does not audibly ramp up from zero on the first block.
@@ -450,13 +528,11 @@ private:
         mFreeze.snap(mFreezeParam >= 0.5f ? 1.0f : 0.0f);
         mClearFade.snap(1.0f);
 
-        mHighPass.setCutoff(mHighPassParam);
-        mLowPass.setCutoff(mLowPassParam);
-
         mLoopPhaseCounter = 0.0f;
         mLoopLevel = 0.0f;
-        mLoopPhaseReadout = 0.0f;
-        mLoopLevelReadout = 0.0f;
+        mControls->loopPhase.store(0.0f, std::memory_order_relaxed);
+        mControls->loopLevel.store(0.0f, std::memory_order_relaxed);
+        mControls->loopSeconds.store(static_cast<float>(mDelaySamples.value() / mSampleRate), std::memory_order_relaxed);
         mClearSamplesRemaining = 0;
     }
 
@@ -478,9 +554,10 @@ private:
         // Wipe the whole tape at twice the pace needed to finish within that
         // window. Each block wipes its share before rendering, so the wipe is
         // always ahead of schedule and done before new audio is written.
-        mTape.beginWipe();
+        for (auto& loop : mLoops) loop.tape.beginWipe();
+        const int tapeSize = mLoops.empty() ? 0 : mLoops.front().tape.size();
         const int clearSamples = std::max(1, mClearSamplesRemaining);
-        mWipeSamplesPerFrame = (2 * mTape.size() + clearSamples - 1) / clearSamples + 1;
+        mWipeSamplesPerFrame = (2 * tapeSize + clearSamples - 1) / clearSamples + 1;
     }
 
 public:
@@ -488,20 +565,26 @@ public:
     AUHostMusicalContextBlock mMusicalContextBlock;
 
     double mSampleRate = 44100.0;
-    bool mBypassed = false;
-    AUAudioFrameCount mMaxFramesToRender = 1024;
 
     /// Maximum movement of the playback head, in samples per sample.
     static constexpr float kMaxVarispeedSlew = 2.0f;
 
 private:
+    // Everything that holds per-channel audio state.
+    struct ChannelLoop {
+        int channel = 0;
+        smeartronics::TapeLoop tape;
+        smeartronics::Diffuser smear;
+        smeartronics::StateVariableFilter highPass;
+        smeartronics::StateVariableFilter lowPass;
+        smeartronics::DCBlocker dcBlocker;
+    };
+
     // DSP blocks
-    smeartronics::TapeLoop mTape;
-    smeartronics::Diffuser mSmear;
-    smeartronics::StereoWidener mWidener;
-    smeartronics::StateVariableFilter mHighPass;
-    smeartronics::StateVariableFilter mLowPass;
-    smeartronics::DCBlocker mDCBlocker;
+    std::vector<ChannelLoop> mLoops;
+    int mChannelCount = 0;
+    int mLFEChannel = -1;
+    smeartronics::Spreader mSpreader;
     smeartronics::LFO mWow;
     smeartronics::LFO mFlutterA;
     smeartronics::LFO mFlutterB;
@@ -541,7 +624,6 @@ private:
     float mClearParam = 0.0f;
 
     // Transport state
-    bool mClearArmed = false;
     int mClearSamplesRemaining = 0;
     int mWipeSamplesPerFrame = 0;
 
@@ -549,6 +631,30 @@ private:
     float mLoopPhaseCounter = 0.0f;
     float mLoopLevel = 0.0f;
     float mLevelDecay = 0.0001f;
-    float mLoopPhaseReadout = 0.0f;
-    float mLoopLevelReadout = 0.0f;
+    static constexpr size_t kParameterCount = 15;
+    static constexpr uint64_t kPending = uint64_t(1) << 32;
+    static constexpr uint64_t kClearTriggered = uint64_t(1) << 33;
+    static constexpr uint64_t kValueMask = 0xffffffffULL;
+
+    struct Controls {
+        static_assert(std::atomic<uint64_t>::is_always_lock_free);
+        static_assert(std::atomic<float>::is_always_lock_free);
+        static_assert(std::atomic<bool>::is_always_lock_free);
+        static_assert(std::atomic<AUAudioFrameCount>::is_always_lock_free);
+        std::array<std::atomic<uint64_t>, kParameterCount> parameters;
+        std::atomic<bool> bypassed { false };
+        std::atomic<AUAudioFrameCount> maxFrames { 1024 };
+        std::atomic<float> loopPhase { 0 }, loopLevel { 0 }, loopSeconds { 0 };
+
+        Controls() {
+            constexpr float defaults[kParameterCount] = {
+                35, 50, 7.5f, 88, 70, 110, 4500, 45, 25, 0, 60, 60, 1, 0, 0
+            };
+            for (size_t i = 0; i < kParameterCount; ++i)
+                parameters[i].store(std::bit_cast<uint32_t>(defaults[i]), std::memory_order_relaxed);
+        }
+    };
+    // Heap ownership keeps the kernel copyable for Swift C++ interop. No allocation
+    // or shared_ptr copying occurs in the render path.
+    std::shared_ptr<Controls> mControls = std::make_shared<Controls>();
 };

@@ -37,7 +37,7 @@ enum ControlInfo {
         case .reverseMix:
             return "Blends in a backwards copy of the loop. Affects only what you hear, not what is recorded."
         case .stereoWidth:
-            return "Spreads the loop across the stereo field. At 0 it is mono; turned up, it fills the space around your direct sound."
+            return "Spreads the loop around the room. At 0 the loop sits exactly where you played it, panning and all; turned up, it fills the space around your direct sound."
         case .dryWetMix:
             return "The balance between your live playing (dry) and the loop (wet). At 100% you hear only the loop."
         case .outputGain:

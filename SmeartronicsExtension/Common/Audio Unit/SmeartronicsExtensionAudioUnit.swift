@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import os
 
 public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
 {
@@ -23,10 +24,10 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
 		let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
 		try super.init(componentDescription: componentDescription, options: options)
 		outputBus = try AUAudioUnitBus(format: format)
-        outputBus?.maximumChannelCount = 2
+        outputBus?.maximumChannelCount = AVAudioChannelCount(kernel.maxChannels())
         
         // Create the input and output busses.
-        inputBus.initialize(format, 8);
+        inputBus.initialize(format, AVAudioChannelCount(kernel.maxChannels()));
 
         // Create the input and output bus arrays.
         _inputBusses = AUAudioUnitBusArray(audioUnit: self, busType: AUAudioUnitBusType.input, busses: [inputBus.bus!])
@@ -45,9 +46,14 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
         return _outputBusses
     }
     
+    /// Matching in/out pairs from mono up to 7.1. Every channel runs its own loop,
+    /// so any count works the same way; 8 is where the kernel's fixed-size
+    /// per-sample scratch stops.
     public override var channelCapabilities: [NSNumber] {
         get {
-            return [NSNumber(value: 2), NSNumber(value: 2)]
+            return (1...Int(kernel.maxChannels())).flatMap {
+                [NSNumber(value: $0), NSNumber(value: $0)]
+            }
         }
     }
 
@@ -80,8 +86,7 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
 
     // MARK: - Metering
     //
-    // Read by the SwiftUI panel's loop indicator. These are plain scalar reads of
-    // values the render thread publishes once per block.
+    // Read by the SwiftUI panel through atomic snapshots published by rendering.
 
     /// Playback head position within the loop, 0..1.
     public var loopPhase: Float {
@@ -117,7 +122,8 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
         inputBus.allocateRenderResources(self.maximumFramesToRender);
 
 		kernel.setMusicalContextBlock(self.musicalContextBlock)
-        kernel.initialize(Int32(inputChannelCount), Int32(outputChannelCount), outputBus!.format.sampleRate)
+        kernel.initialize(Int32(inputChannelCount), Int32(outputChannelCount), outputBus!.format.sampleRate,
+                          Self.lfeChannelIndex(of: outputBus!.format))
 
         processHelper?.setChannelCount(inputChannelCount, outputChannelCount)
 
@@ -167,9 +173,16 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
                 return
             }
 
-            // Negative numbers denote user presets, whose state the base class
-            // restores through fullState for us.
-            if preset.number >= 0, preset.number < SmeartronicsFactoryPresets.all.count {
+            if preset.number < 0 {
+                do {
+                    fullState = try presetState(for: preset)
+                } catch {
+                    Logger(subsystem: "com.washere.SmeartronicsExtension", category: "Presets")
+                        .error("Unable to restore user preset: \(error.localizedDescription)")
+                    return
+                }
+            } else {
+                guard preset.number < SmeartronicsFactoryPresets.all.count else { return }
                 apply(SmeartronicsFactoryPresets.all[preset.number])
             }
             _currentPreset = preset
@@ -202,7 +215,7 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
 
 		// implementorValueProvider is called when the value needs to be refreshed.
 		parameterTree?.implementorValueProvider = { [weak self] param in
-            return self!.kernel.getParameter(param.address)
+            return self?.kernel.getParameter(param.address) ?? 0
 		}
 
 		// A function to provide string representations of parameter values.
@@ -234,5 +247,61 @@ public class SmeartronicsExtensionAudioUnit: AUAudioUnit, @unchecked Sendable
         default:
             return String(format: "%.2f", value)
         }
+    }
+
+    // MARK: - Channel layout
+
+    /// Index of the LFE channel in `format`'s channel layout, or -1 if it has
+    /// none. The LFE bypasses the loop, so it has to be found by label: its
+    /// position differs between layouts (5.1 puts it fourth in some orderings and
+    /// sixth in others).
+    static func lfeChannelIndex(of format: AVAudioFormat) -> Int32 {
+        guard let layout = format.channelLayout else { return -1 }
+        let tag = layout.layoutTag
+
+        if tag == kAudioChannelLayoutTag_UseChannelBitmap {
+            let bitmap = layout.layout.pointee.mChannelBitmap.rawValue
+            let lfe = AudioChannelBitmap.bit_LFEScreen.rawValue
+            guard bitmap & lfe != 0 else { return -1 }
+            // Bitmap layouts are ordered by bit, so the LFE's index is the number
+            // of channels whose bits come before it.
+            return Int32((bitmap & (lfe - 1)).nonzeroBitCount)
+        }
+
+        let labels = tag == kAudioChannelLayoutTag_UseChannelDescriptions
+            ? channelLabels(in: layout.layout)
+            : channelLabels(forTag: tag)
+        guard let index = labels.firstIndex(where: {
+            $0 == kAudioChannelLabel_LFEScreen || $0 == kAudioChannelLabel_LFE2
+        }) else { return -1 }
+        return Int32(index)
+    }
+
+    /// Expands a standard layout tag into the label of each of its channels.
+    private static func channelLabels(forTag tag: AudioChannelLayoutTag) -> [AudioChannelLabel] {
+        var tag = tag
+        let specifierSize = UInt32(MemoryLayout<AudioChannelLayoutTag>.size)
+        var size: UInt32 = 0
+        guard AudioFormatGetPropertyInfo(kAudioFormatProperty_ChannelLayoutForTag,
+                                         specifierSize, &tag, &size) == noErr,
+              size >= UInt32(MemoryLayout<AudioChannelLayout>.size) else { return [] }
+
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size),
+                                                   alignment: MemoryLayout<AudioChannelLayout>.alignment)
+        defer { raw.deallocate() }
+        guard AudioFormatGetProperty(kAudioFormatProperty_ChannelLayoutForTag,
+                                     specifierSize, &tag, &size, raw) == noErr else { return [] }
+        return channelLabels(in: UnsafePointer(raw.assumingMemoryBound(to: AudioChannelLayout.self)))
+    }
+
+    /// Reads the variable-length channel description array that trails an
+    /// AudioChannelLayout. Swift imports it as a one-element tuple, so it has to
+    /// be walked through a pointer.
+    private static func channelLabels(in layout: UnsafePointer<AudioChannelLayout>) -> [AudioChannelLabel] {
+        let count = Int(layout.pointee.mNumberChannelDescriptions)
+        guard count > 0,
+              let offset = MemoryLayout<AudioChannelLayout>.offset(of: \.mChannelDescriptions) else { return [] }
+        let first = (UnsafeRawPointer(layout) + offset).assumingMemoryBound(to: AudioChannelDescription.self)
+        return (0..<count).map { first[$0].mChannelLabel }
     }
 }

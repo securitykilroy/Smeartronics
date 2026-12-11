@@ -289,7 +289,7 @@ struct SmeartronicsExtensionMainView: View {
                     Knob(param: output.reverseMix, accent: Theme.output,
                          readout: reverseMixParam.value < 0.5 ? "off" : "backwards")
                     Knob(param: output.stereoWidth, accent: Theme.output,
-                         readout: stereoWidthParam.value < 0.5 ? "mono" : nil)
+                         readout: stereoWidthParam.value < 0.5 ? "as played" : nil)
                 }
             }
         }
@@ -399,13 +399,15 @@ struct SmeartronicsExtensionMainView: View {
                 .frame(width: 18)
             Group {
                 if let topic {
-                    Text(topic.title).bold().foregroundStyle(Theme.text)
-                        + Text("  ") + Text(topic.text).foregroundStyle(Theme.secondaryText)
+                    let title = Text(topic.title).bold().foregroundStyle(Theme.text)
+                    let body = Text(topic.text).foregroundStyle(Theme.secondaryText)
+                    Text("\(title)  \(body)")
                 } else {
-                    Text("Play into it. ").bold().foregroundStyle(Theme.text)
-                        + Text(String(format: "Each note is recorded and comes back every %.1f s, a little quieter and darker each time, so new phrases layer over fading old ones. ", loopSeconds))
-                            .foregroundStyle(Theme.secondaryText)
-                        + Text(Self.gestureHint).foregroundStyle(Theme.dimText)
+                    let lead = Text("Play into it. ").bold().foregroundStyle(Theme.text)
+                    let body = Text(String(format: "Each note is recorded and comes back every %.1f s, a little quieter and darker each time, so new phrases layer over fading old ones. ", loopSeconds))
+                        .foregroundStyle(Theme.secondaryText)
+                    let hint = Text(Self.gestureHint).foregroundStyle(Theme.dimText)
+                    Text("\(lead)\(body)\(hint)")
                 }
             }
             .font(.system(size: 11))

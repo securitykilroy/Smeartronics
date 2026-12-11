@@ -79,7 +79,7 @@ class MIDIManager: Identifiable {
         return true
     }
     
-    func setupPort(midiProtocol: MIDIProtocolID, receiveBlock: @escaping @Sendable MIDIReceiveBlock) -> Bool {
+    func setupPort(midiProtocol: MIDIProtocolID, receiveBlock: @escaping MIDIReceiveBlock) -> Bool {
         guard setupClient() else {
             return false
         }

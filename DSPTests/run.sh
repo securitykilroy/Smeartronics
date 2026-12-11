@@ -37,5 +37,9 @@ echo "=== AddressSanitizer build ==="
 compile -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -o "$BUILD/tests-asan" || exit 1
 "$BUILD/tests-asan" 48000 512 || STATUS=1
 
+echo "=== ThreadSanitizer control/render checks ==="
+compile -O1 -g -fsanitize=thread -o "$BUILD/tests-tsan" || exit 1
+"$BUILD/tests-tsan" 48000 512 --concurrency-only || STATUS=1
+
 [ $STATUS -eq 0 ] && echo "All DSP checks passed." || echo "DSP checks FAILED."
 exit $STATUS
