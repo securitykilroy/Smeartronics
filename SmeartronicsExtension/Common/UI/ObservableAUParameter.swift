@@ -125,6 +125,7 @@ final class ObservableAUParameter: ObservableAUParameterNode {
     let min: AUValue
     let max: AUValue
     let displayName: String
+    let address: AUParameterAddress
     let defaultValue: AUValue = 0.0
     let unit: AudioUnitParameterUnit
 
@@ -134,6 +135,7 @@ final class ObservableAUParameter: ObservableAUParameterNode {
         self.min = parameter.minValue
         self.max = parameter.maxValue
         self.displayName = parameter.displayName
+        self.address = parameter.address
         self.unit = parameter.unit
         super.init()
 
