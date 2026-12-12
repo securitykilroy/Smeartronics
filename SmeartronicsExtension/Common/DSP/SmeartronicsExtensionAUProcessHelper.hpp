@@ -24,10 +24,13 @@ public:
     {
     }
     
+    /// Call while allocating render resources: this allocates.
     void setChannelCount(UInt32 inputChannelCount, UInt32 outputChannelCount)
     {
         mInputBuffers.resize(inputChannelCount);
         mOutputBuffers.resize(outputChannelCount);
+        mOutputStride = mKernel.maximumFramesToRender();
+        mOutputStorage.assign(size_t(outputChannelCount) * mOutputStride, 0.0f);
     }
 
     /**
@@ -131,11 +134,17 @@ public:
 			 See the description of the canProcessInPlace property.
 			 */
 		
-			// If passed null output buffer pointers, process in-place in the input buffer.
+			// If passed null output buffer pointers, render into our own memory. The
+			// input buffers cannot stand in: an upmix has fewer of them than outputs.
 			AudioBufferList *outAudioBufferList = outputData;
-			if (outAudioBufferList->mBuffers[0].mData == nullptr) {
-				for (UInt32 i = 0; i < outAudioBufferList->mNumberBuffers; ++i) {
-					outAudioBufferList->mBuffers[i].mData = inAudioBufferList->mBuffers[i].mData;
+			if (frameCount > mOutputStride || outAudioBufferList->mNumberBuffers > mOutputBuffers.size()) {
+				return kAudioUnitErr_FormatNotSupported;
+			}
+			for (UInt32 i = 0; i < outAudioBufferList->mNumberBuffers; ++i) {
+				AudioBuffer &buffer = outAudioBufferList->mBuffers[i];
+				if (buffer.mData == nullptr) {
+					buffer.mData = mOutputStorage.data() + size_t(i) * mOutputStride;
+					buffer.mDataByteSize = frameCount * sizeof(float);
 				}
 			}
 		
@@ -147,5 +156,7 @@ private:
     SmeartronicsExtensionDSPKernel& mKernel;
     std::vector<const float*> mInputBuffers;
     std::vector<float*> mOutputBuffers;
+    std::vector<float> mOutputStorage;      // for hosts that pass no output buffers
+    AUAudioFrameCount mOutputStride = 0;    // frames per channel in mOutputStorage
     BufferedInputBus& mBufferedInputBus;
 };

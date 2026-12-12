@@ -373,15 +373,15 @@ public:
         if (isBypassed() && mChannelCount > 0 && inputBuffers.size() >= static_cast<size_t>(mInputCount)
             && outputBuffers.size() >= static_cast<size_t>(mChannelCount)) {
             // Bypass passes the dry signal, laid out as it would be with Mix at 0.
-            for (size_t channel = 0; channel < outputBuffers.size(); ++channel) {
-                if (channel >= static_cast<size_t>(mChannelCount)) {
-                    std::fill_n(outputBuffers[channel], frameCount, 0.0f);
-                    continue;
-                }
-                const Route& r = mRoutes[channel];
-                for (AUAudioFrameCount i = 0; i < frameCount; ++i) {
-                    outputBuffers[channel][i] = routedDry(inputBuffers, r, i);
-                }
+            const size_t channels = static_cast<size_t>(mChannelCount);
+            for (AUAudioFrameCount i = 0; i < frameCount; ++i) {
+                // Read every input before writing: the buffers may be shared.
+                std::array<float, kMaxChannels> dry;
+                for (size_t c = 0; c < channels; ++c) dry[c] = routedDry(inputBuffers, mRoutes[c], i);
+                for (size_t c = 0; c < channels; ++c) outputBuffers[c][i] = dry[c];
+            }
+            for (size_t c = channels; c < outputBuffers.size(); ++c) {
+                std::fill_n(outputBuffers[c], frameCount, 0.0f);
             }
             return;
         }
@@ -557,11 +557,15 @@ public:
             // ---- Output stage ------------------------------------------------------
             mSpreader.process(wet.data(), loopCount, width);
 
+            // The host may share memory between input and output, and when upmixing
+            // one input feeds several outputs. Read them all before writing any.
+            std::array<float, kMaxChannels> dry;
+            for (size_t c = 0; c < channelCount; ++c) dry[c] = routedDry(inputBuffers, mRoutes[c], frameIndex);
+
             const float dryAmount = 1.0f - mix;
             for (int index = 0; index < loopCount; ++index) {
                 const size_t channel = static_cast<size_t>(mLoops[static_cast<size_t>(index)].channel);
-                const float in = routedDry(inputBuffers, mRoutes[channel], frameIndex);
-                outputBuffers[channel][frameIndex] = (in * dryAmount + wet[static_cast<size_t>(index)] * mix) * outputGain;
+                outputBuffers[channel][frameIndex] = (dry[channel] * dryAmount + wet[static_cast<size_t>(index)] * mix) * outputGain;
             }
 
             // The LFE never enters the loop. Passing it at full level regardless of
@@ -569,8 +573,7 @@ public:
             // upmixing there is no LFE source, so its route leaves it silent.
             if (mLFEChannel >= 0) {
                 const size_t channel = static_cast<size_t>(mLFEChannel);
-                outputBuffers[channel][frameIndex] =
-                    routedDry(inputBuffers, mRoutes[channel], frameIndex) * outputGain;
+                outputBuffers[channel][frameIndex] = dry[channel] * outputGain;
             }
 
             // ---- Metering ----------------------------------------------------------
